@@ -1,0 +1,122 @@
+version: '3.9'
+
+services:
+  # -------------------------
+  # DATABASES
+  # -------------------------
+  postgres:
+    image: postgres:15
+    container_name: jobstepper-postgres
+    environment:
+      POSTGRES_USER: jobstepper
+      POSTGRES_PASSWORD: jobstepper
+      POSTGRES_DB: jobstepper
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - jobstepper-net
+
+  mongo:
+    image: mongo:6
+    container_name: jobstepper-mongo
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - jobstepper-net
+
+  redis:
+    image: redis:7
+    container_name: jobstepper-redis
+    ports:
+      - '6379:6379'
+    networks:
+      - jobstepper-net
+
+  # -------------------------
+  # API SERVICE
+  # -------------------------
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: jobstepper-api
+    ports:
+      - '4000:4000'
+    depends_on:
+      - postgres
+      - mongo
+      - redis
+    environment:
+      NODE_ENV: development
+      POSTGRES_URL: postgres://jobstepper:jobstepper@postgres:5432/jobstepper
+      MONGO_URL: mongodb://mongo:27017/jobstepper
+      REDIS_URL: redis://redis:6379
+    networks:
+      - jobstepper-net
+
+  # -------------------------
+  # BACKGROUND WORKERS
+  # -------------------------
+  workers:
+    build:
+      context: .
+      dockerfile: apps/workers/Dockerfile
+    container_name: jobstepper-workers
+    depends_on:
+      - postgres
+      - mongo
+      - redis
+    environment:
+      NODE_ENV: development
+      POSTGRES_URL: postgres://jobstepper:jobstepper@postgres:5432/jobstepper
+      MONGO_URL: mongodb://mongo:27017/jobstepper
+      REDIS_URL: redis://redis:6379
+    networks:
+      - jobstepper-net
+
+  # -------------------------
+  # WEB APP (Next.js)
+  # -------------------------
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: jobstepper-web
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://api:4000
+    networks:
+      - jobstepper-net
+
+  # -------------------------
+  # DOCS APP (Next.js)
+  # -------------------------
+  docs:
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+    container_name: jobstepper-docs
+    ports:
+      - '3001:3001'
+    environment:
+      NODE_ENV: production
+    networks:
+      - jobstepper-net
+
+# -------------------------
+# NETWORKS & VOLUMES
+# -------------------------
+networks:
+  jobstepper-net:
+
+volumes:
+  postgres_data:
+  mongo_data:
